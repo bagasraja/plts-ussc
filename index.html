@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor PLTS, Smart PJU &amp; Cuaca — USSC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="91c8ea84-6568-48b8-ac39-ceb90e357a04_removalai_preview.png">
+  <script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root{color-scheme:light;--bg:#edeee3;--card:#f6f7ef;--card-2:#e4e8d8;--raised:#dbe1cb;--border:#d0d6c1;--text:#1d2a1a;--secondary:#506048;--muted:#6f7d66;--ok:#3f7a2a;--warn:#a86a12;--err:#b3452f;--off:#9aa58e;--accent:#3f6b2a;--sun:#d9981c;--hero:linear-gradient(160deg,#fbf1cf,#eef0d6 70%);--hero-ink:#1d2a1a;--hero-bg:#f3f1d8;--ease:cubic-bezier(.22,1,.36,1)}
+    :root[data-theme=dark]{color-scheme:dark;--bg:#12170f;--card:#1a2217;--card-2:#232d1f;--raised:#2b3726;--border:#2f3b2a;--text:#e4ecd6;--secondary:#aab99c;--muted:#7f8e73;--ok:#8fcb5f;--warn:#e0a844;--err:#e47a63;--off:#56624d;--accent:#9ccc65;--hero:linear-gradient(160deg,#243420,#1a2217 70%);--hero-ink:#e4ecd6;--hero-bg:#1f2b1c}
+    [data-sky=night]{--hero:linear-gradient(160deg,#142238,#1a2a2e 75%);--hero-ink:#dfe8ea;--hero-bg:#17263a}
+    [data-sky=rain]{--hero:linear-gradient(160deg,#cfd6cc,#dde2d6 75%);--hero-ink:#1d2a1a;--hero-bg:#d6dcd0}
+    :root[data-theme=dark] [data-sky=rain]{--hero:linear-gradient(160deg,#27322a,#1d261c 75%);--hero-ink:#e4ecd6;--hero-bg:#222c20}
+    *{box-sizing:border-box;margin:0;padding:0}
+    html{background:var(--bg)}
+    body{min-height:100vh;background:var(--bg);color:var(--text);padding:24px;font:400 14px/1.5 "Schibsted Grotesk",system-ui,sans-serif;transition:background-color .3s var(--ease),color .3s var(--ease)}
+    body>*{max-width:1120px;margin-inline:auto}
+    header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:20px 0 16px}
+    .brand{display:flex;align-items:center;gap:14px}.brand-logo{width:52px;height:52px;object-fit:contain;border-radius:8px}
+    h1{font-size:30px;font-weight:700;line-height:1.1;letter-spacing:-.025em}
+    .sub{margin-top:6px;color:var(--secondary);font-size:13px}
+    .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .chip-btn,.clock-box{min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);font-weight:500;font-size:13px;color:var(--text)}
+    .chip-btn{cursor:pointer;font-family:inherit;transition:background-color .15s var(--ease),transform .15s var(--ease)}
+    .chip-btn:hover,.tab:hover{background:var(--raised)}.chip-btn:active{transform:scale(.95)}
+    .chip-btn[aria-pressed=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+    .chip-btn:focus-visible,.tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .clock-box{font-variant-numeric:tabular-nums;font-weight:600}.clock-src{margin-left:4px;color:var(--muted);font-size:12px;font-weight:400}
+    .badges{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}
+    .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--secondary);font-size:12px;font-weight:500}
+    .badge::before{content:"";width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--off)}
+    .badge.on{color:var(--ok)}.badge.on::before{background:var(--ok);animation:blink 2s infinite}
+    .badge.warn{color:var(--warn)}.badge.warn::before{background:var(--warn)}.badge.err{color:var(--err)}.badge.err::before{background:var(--err)}
+    @keyframes blink{50%{opacity:.35}}
+    .section-title{margin:32px auto 12px;font-size:17px;font-weight:700;letter-spacing:-.01em}
+    .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}.weather-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .card{background:var(--card);padding:20px;border-radius:12px;border:1px solid var(--border);transition:border-color .2s var(--ease),transform .2s var(--ease)}
+    .grid .card:hover{border-color:var(--accent);transform:translateY(-2px)}
+    .label{margin-bottom:8px;color:var(--secondary);font-size:13px}
+    .val{font-size:32px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+    .val .unit{margin-left:2px;color:var(--muted);font-size:14px;font-weight:400}
+    .meta{margin-top:8px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.meta strong{color:var(--secondary);font-weight:600}
+    .tick{animation:tick .7s var(--ease)}@keyframes tick{0%{color:var(--accent);transform:translateY(-3px)}100%{transform:none}}
+    .bar-bg{width:100%;height:8px;margin-top:12px;border-radius:4px;background:var(--card-2);overflow:hidden}
+    .bar-fill{height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .6s var(--ease),background-color .3s}
+    .hero{padding:0;overflow:hidden;background:var(--hero);color:var(--hero-ink);margin-bottom:12px;transition:background .8s}
+    .hero:hover{transform:none}
+    .hero-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:18px 22px 0}
+    .hero-top b{font-size:17px}#fCap{font-size:13px;opacity:.8}
+    #flow{display:block;width:100%;height:auto}
+    #flow text{fill:var(--hero-ink);font-family:inherit}
+    .f-line{fill:none;stroke:var(--hero-ink);stroke-opacity:.2;stroke-width:3;stroke-linecap:round}
+    .f-run{fill:none;stroke:var(--sun);stroke-width:3.5;stroke-linecap:round;stroke-dasharray:6 12;opacity:0;transition:opacity .5s;animation:run 1.2s linear infinite}
+    .f-run.on{opacity:1}#fOut{stroke:var(--accent)}
+    :root[data-theme=dark] #fOut{stroke:#9ccc65}
+    @keyframes run{to{stroke-dashoffset:-18}}
+    .ld{fill:var(--hero-ink);fill-opacity:.2;transition:fill .3s,fill-opacity .3s}.ld.lit{fill:var(--ok);fill-opacity:1}
+    .sun-c{transition:r .8s var(--ease),fill-opacity .8s}.cl{fill:var(--cloud);stroke:var(--hero-ink);stroke-opacity:.2;stroke-width:1.5}.drift{animation:drift 9s ease-in-out infinite alternate}@keyframes drift{to{transform:translateX(7px)}}#flow{--cloud:#fff}:root[data-theme=dark] #flow{--cloud:#cdd7c4}[data-sky=rain] #flow{--cloud:#e6eae2}[data-sky=night] #flow{--cloud:#a9b8c8}#fPanel{transition:fill .8s}
+    .bat-fill{transition:y .8s var(--ease),height .8s var(--ease),fill .4s}
+    .pju-card{margin-bottom:12px}.pju-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px}
+    .pju-mode{font-size:22px;font-weight:700}.pju-pwm{color:var(--secondary);font-size:13px}.pju-pwm strong{color:var(--text);font-weight:700}
+    .relay-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+    .relay{min-height:76px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);transition:background .3s,border-color .3s}
+    .relay:has(.dot.active){background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:color-mix(in srgb,var(--ok) 45%,var(--border))}
+    .relay-info{display:flex;align-items:center;gap:10px;min-width:0}.relay-title{font-size:14px;font-weight:600}.relay-desc{margin-top:2px;color:var(--muted);font-size:12px}
+    .dot{width:10px;height:10px;border-radius:50%;background:var(--off);flex-shrink:0;transition:background .2s}
+    .dot.active{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 18%,transparent);animation:pulse 1.8s ease-in-out infinite}
+    @keyframes pulse{50%{transform:scale(1.2)}}
+    .state{color:var(--muted);font-size:12px;font-weight:600}.state.active{color:var(--ok)}
+    .en-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px}
+    .en-stats .val{font-size:28px}.en-stats .sun-val{color:var(--ok)}
+    .en-bars{display:flex;gap:3px;height:92px}.eb{flex:1;display:grid;grid-template-rows:1fr 1fr;cursor:default;border-radius:3px}
+    .eb:hover{background:var(--card-2)}.eb .u,.eb .dn{display:flex;min-width:0}.eb .u{align-items:flex-end;border-bottom:1px solid var(--border)}
+    .eb span{width:100%;border-radius:2px;min-height:0;transition:height .5s var(--ease)}.eb .u span{background:var(--ok)}.eb .dn span{background:var(--warn)}
+    @media(max-width:700px){.en-stats{grid-template-columns:1fr}}
+    .chart-card{padding:24px}.chart-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.chart-header .label{margin-bottom:0}
+    .tabs{display:flex;gap:4px;padding:3px;background:var(--card-2);border-radius:999px}
+    .tab{min-height:30px;padding:4px 14px;border-radius:999px;border:0;background:transparent;color:var(--muted);font-weight:500;font-size:12px;font-family:inherit;cursor:pointer;transition:background .2s,color .2s}
+    .tab.active{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+    #chartStats{display:flex;flex-wrap:wrap;gap:20px;margin-bottom:14px;color:var(--muted);font-size:12px}#chartStats strong{display:block;color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
+    .chart-wrap{position:relative;width:100%;height:300px}
+    footer{margin-top:24px;padding:20px 0 4px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;line-height:20px}footer strong{color:var(--secondary)}
+    code{color:var(--secondary);background:var(--card-2);padding:2px 5px;border-radius:4px}
+    .sun-val{color:var(--sun)}.w-icon{display:inline-block;margin-right:6px;color:var(--muted);font-size:12px;font-weight:600;vertical-align:4px}
+    @media(max-width:1100px){.grid,.relay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:700px){body{padding:16px}header{align-items:flex-start}.toolbar{width:100%}.chip-btn,.clock-box{flex:1 1 auto}.grid,.relay-grid,.weather-grid{grid-template-columns:1fr}h1{font-size:24px}.card,.chart-card{padding:16px}.chart-wrap{height:240px}.hero-top{padding:14px 16px 0}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="brand-logo" src="91c8ea84-6568-48b8-ac39-ceb90e357a04_removalai_preview.png" alt="Unesa Smart Sustainability Campus">
+      <div>
+        <h1>PLTS Off-Grid, Smart PJU &amp; Cuaca</h1>
+        <div class="sub">Unesa Smart Sustainability Campus &bull; Surabaya &bull; MQTT WSS</div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="clock-box">
+        <span id="deviceTime">--:--:--</span>
+        <span id="clockSrc" class="clock-src">browser</span>
+      </div>
+      <button id="clockToggle" class="chip-btn" type="button">24j</button>
+      <button id="unitToggle" class="chip-btn" type="button">°C</button>
+      <button id="themeToggle" class="chip-btn" type="button">Gelap</button>
+      <button id="demoToggle" class="chip-btn" type="button" aria-pressed="false">Demo</button>
+    </div>
+  </header>
+
+  <div class="badges">
+    <span id="mqttBadge" class="badge">Menghubungkan ke broker...</span>
+    <span id="sensorBadge" class="badge">INA226: --</span>
+    <span id="weatherBadge" class="badge">Cuaca: --</span>
+  </div>
+
+  <div class="card hero" id="hero" data-sky="day">
+    <div class="hero-top"><b>Aliran energi</b><span id="fCap">Menunggu data perangkat…</span></div>
+    <svg id="flow" viewBox="0 0 760 220" role="img" aria-label="Diagram aliran energi dari panel surya ke baterai dan beban">
+      <circle id="fSun" class="sun-c" cx="150" cy="38" r="13" fill="var(--sun)" fill-opacity=".4"/>
+      <defs><path id="cl" d="M10 24a9 9 0 0 1 0-18a12 12 0 0 1 20-5a14 14 0 0 1 26 3a10 10 0 0 1-2 20z"/></defs>
+      <g id="fCloud" style="opacity:0;transition:opacity .8s"><g class="drift">
+        <use href="#cl" class="cl" transform="translate(92,48) scale(.7)" style="opacity:.8"/>
+        <use href="#cl" class="cl" transform="translate(116,26)"/>
+      </g></g>
+      <polygon id="fPanel" points="30,150 175,150 152,88 53,88" fill="var(--hero-bg)" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+      <path d="M41 119H164M47 103.5H158M88 88L80 150M120 88L128 150" stroke="currentColor" stroke-opacity=".25" fill="none"/>
+      <text x="100" y="168" text-anchor="middle" font-size="13">Panel surya</text>
+      <text id="fRad" x="100" y="190" text-anchor="middle" font-size="12" fill-opacity=".7">-- W/m²</text>
+      <text id="fPot" x="100" y="208" text-anchor="middle" font-size="13" font-weight="600">potensi -- W</text>
+      <path class="f-line" d="M180 120H292"/><path id="fIn" class="f-run" d="M180 120H292" style="stroke:var(--sun)"/>
+      <rect x="340" y="42" width="30" height="9" rx="3" fill="currentColor" fill-opacity=".35"/>
+      <rect x="300" y="50" width="110" height="120" rx="12" fill="var(--hero-bg)" stroke="currentColor" stroke-opacity=".4" stroke-width="2"/>
+      <clipPath id="bc"><rect x="305" y="55" width="100" height="110" rx="8"/></clipPath>
+      <rect id="fBat" class="bat-fill" clip-path="url(#bc)" x="305" y="165" width="100" height="0" fill="var(--ok)" fill-opacity=".75"/>
+      <text x="355" y="34" text-anchor="middle" font-size="12" fill-opacity=".7">4S 45 Ah</text>
+      <text id="fSoc" x="355" y="118" text-anchor="middle" font-size="26" font-weight="700" style="paint-order:stroke;stroke:var(--hero-bg);stroke-width:4px">--%</text>
+      <text id="fPow" x="355" y="198" text-anchor="middle" font-size="13">-- W</text>
+      <path class="f-line" d="M416 110H500M500 45V165M500 45H530M500 85H530M500 125H530M500 165H530"/>
+      <path id="fOut" class="f-run" d="M416 110H500M500 45V165M500 45H530M500 85H530M500 125H530M500 165H530"/>
+      <circle id="ld1" class="ld" cx="545" cy="45" r="7"/><text x="562" y="50" font-size="14">PJU 100%</text>
+      <circle id="ld2" class="ld" cx="545" cy="85" r="7"/><text x="562" y="90" font-size="14">PJU dimmer</text>
+      <circle id="ld3" class="ld" cx="545" cy="125" r="7"/><text x="562" y="130" font-size="14">USB charger</text>
+      <circle id="ld4" class="ld" cx="545" cy="165" r="7"/><text x="562" y="170" font-size="14">Inverter</text>
+    </svg>
+  </div>
+
+  <div class="section-title">Kelistrikan PLTS &amp; Proteksi LVD</div>
+  <div class="grid">
+    <div class="card">
+      <div class="label">Tegangan Baterai (LiFePO4 4S)</div>
+      <div class="val"><span id="v">--</span> <span class="unit">V</span></div>
+    </div>
+    <div class="card">
+      <div class="label">Arus Sistem</div>
+      <div class="val"><span id="i">--</span> <span class="unit">A</span></div>
+    </div>
+    <div class="card">
+      <div class="label">Daya</div>
+      <div class="val"><span id="p">--</span> <span class="unit">W</span></div>
+    </div>
+    <div class="card">
+      <div class="label">Estimasi SoC</div>
+      <div class="val"><span id="soc">--</span> <span class="unit">%</span></div>
+      <div class="bar-bg"><div id="socBar" class="bar-fill"></div></div>
+      <div class="meta" id="batInfo">45 Ah &bull; 4S</div>
+    </div>
+  </div>
+
+  <div class="card pju-card">
+    <div class="label">Status PJU Otomatis</div>
+    <div class="pju-row">
+      <div id="pjuMode" class="pju-mode">--</div>
+      <div class="pju-pwm">
+        PWM Dimmer: <strong id="pwm">--</strong>
+      </div>
+    </div>
+    <div class="bar-bg"><div id="pwmBar" class="bar-fill"></div></div>
+  </div>
+
+  <div class="relay-grid">
+    <div class="relay">
+      <div class="relay-info">
+        <span id="d1" class="dot"></span>
+        <div>
+          <div class="relay-title">CH1 PJU 100%</div>
+          <div class="relay-desc">Bypass (GPIO 26)</div>
+        </div>
+      </div>
+      <span id="s1" class="state">--</span>
+    </div>
+    <div class="relay">
+      <div class="relay-info">
+        <span id="d2" class="dot"></span>
+        <div>
+          <div class="relay-title">CH2 PJU Dim</div>
+          <div class="relay-desc">MOSFET D4184 (GPIO 27)</div>
+        </div>
+      </div>
+      <span id="s2" class="state">--</span>
+    </div>
+    <div class="relay">
+      <div class="relay-info">
+        <span id="d3" class="dot"></span>
+        <div>
+          <div class="relay-title">CH3 USB Charger</div>
+          <div class="relay-desc">Type-A &amp; C (GPIO 14)</div>
+        </div>
+      </div>
+      <span id="s3" class="state">--</span>
+    </div>
+    <div class="relay">
+      <div class="relay-info">
+        <span id="d4" class="dot"></span>
+        <div>
+          <div class="relay-title">CH4 Inverter</div>
+          <div class="relay-desc">1000W LVD (GPIO 32)</div>
+        </div>
+      </div>
+      <span id="s4" class="state">--</span>
+    </div>
+  </div>
+
+  <div class="section-title">Energi 24 jam terakhir</div>
+  <div class="card" id="energyCard">
+    <div class="en-stats">
+      <div><div class="label">Masuk ke baterai (dihasilkan)</div><div class="val sun-val"><span id="enIn">--</span></div></div>
+      <div><div class="label">Keluar dari baterai (dipakai)</div><div class="val"><span id="enOut">--</span></div></div>
+      <div><div class="label">Selisih</div><div class="val"><span id="enNet">--</span></div></div>
+    </div>
+    <div id="enBars" class="en-bars" aria-label="Energi per jam, 24 jam terakhir"></div>
+    <div class="meta" id="enNote">Menunggu data…</div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="chart-header">
+      <div class="label">Grafik Real-Time (30 Data Terakhir)</div>
+      <div class="tabs">
+        <button class="tab active" data-metric="voltage_V" type="button">Tegangan</button>
+        <button class="tab" data-metric="current_A" type="button">Arus</button>
+        <button class="tab" data-metric="power_W" type="button">Daya</button>
+      </div>
+    </div>
+    <div id="chartStats"></div>
+    <div class="chart-wrap">
+      <canvas id="telemetryChart"></canvas>
+    </div>
+  </div>
+
+  <div class="section-title">Monitor Cuaca &amp; Potensi Surya (Open-Meteo)</div>
+  <div class="grid weather-grid">
+    <div class="card">
+      <div class="label">Suhu &amp; Kondisi Langit</div>
+      <div class="val sun-val">
+        <span id="wIcon" class="w-icon"></span><span id="wTemp">--</span> <span id="wUnit" class="unit">°C</span>
+      </div>
+      <div class="meta"><span id="wDesc">--</span> &bull; <span id="wDay">--</span></div>
+    </div>
+    <div class="card">
+      <div class="label">Indeks UV</div>
+      <div class="val"><span id="wUv">--</span></div>
+      <div class="meta">Maks hari ini: <strong id="wUvMax">--</strong></div>
+    </div>
+    <div class="card">
+      <div class="label">Kelembapan &amp; Angin</div>
+      <div class="val"><span id="wHum">--</span> <span class="unit">%</span></div>
+      <div class="meta">Angin: <strong id="wWind">--</strong> km/j</div>
+    </div>
+    <div class="card">
+      <div class="label">Kecerahan Langit</div>
+      <div class="val"><span id="wBright">--</span> <span class="unit">%</span></div>
+      <div class="meta">Tutupan awan: <strong id="wCloud">--</strong>%</div>
+    </div>
+    <div class="card">
+      <div class="label">Durasi Sinar Matahari</div>
+      <div class="val"><span id="wSun">--</span></div>
+      <div class="meta">Durasi siang: <strong id="wDayLen">--</strong></div>
+      <div class="bar-bg"><div id="wSunBar" class="bar-fill"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">Intensitas Cahaya</div>
+      <div class="val"><span id="wRad">--</span> <span class="unit">W/m²</span></div>
+      <div class="meta">Estimasi: <strong id="wLux">--</strong> lux</div>
+    </div>
+  </div>
+
+  <footer>
+    Broker: <code id="brokerLabel">-</code> &bull; Base Topik: <code id="topicLabel">-</code><br>
+    Data terakhir: <strong id="lastUpdate">Belum ada data</strong>
+  </footer>
+
+  <script>
+    // ================================================================
+    // KONFIGURASI MQTT WSS & PARAMETER URL (?t=<base_topic>)
+    // ================================================================
+    const params = new URLSearchParams(window.location.search);
+    const baseTopic = (params.get('t') || 'plts-pju-ussc-01').trim();
+
+    const CONFIG = {
+      brokerUrl: 'wss://broker.emqx.io:8084/mqtt',
+      topicState: baseTopic + '/state',
+      topicStatus: baseTopic + '/status',
+      username: '',
+      password: '',
+      maxPoints: 30,
+      staleMs: 75000
+    };
+
+    document.getElementById('brokerLabel').textContent = CONFIG.brokerUrl;
+    document.getElementById('topicLabel').textContent = baseTopic;
+
+    // ================================================================
+    // PREFERENSI TAMPILAN (TEMA, SATUAN SUHU, FORMAT JAM)
+    // ================================================================
+    function loadPref(key, fallback) {
+      try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+    }
+    function savePref(key, val) {
+      try { localStorage.setItem(key, val); } catch {}
+    }
+
+    let tempUnit = loadPref('ussc_temp_unit', 'C');
+    let clockFmt = loadPref('ussc_clock_fmt', '24');
+    let lastTempC = -1;
+    let lastDeviceTime = '';
+    let lastDeviceTimeSynced = false;
+
+    function applyTheme() {
+      
+      if (chart) {
+        const tickColor = '#74806e';
+        const gridColor = 'rgba(32,39,31,0.09)';
+        chart.options.scales.x.ticks.color = tickColor;
+        chart.options.scales.y.ticks.color = tickColor;
+        chart.options.scales.x.grid.color = gridColor;
+        chart.options.scales.y.grid.color = gridColor;
+        chart.update('none');
+      }
+    }
+
+
+    document.getElementById('unitToggle').addEventListener('click', () => {
+      tempUnit = tempUnit === 'C' ? 'F' : 'C';
+      savePref('ussc_temp_unit', tempUnit);
+      document.getElementById('unitToggle').textContent = '°' + tempUnit;
+      renderTemp();
+    });
+
+    document.getElementById('clockToggle').addEventListener('click', () => {
+      clockFmt = clockFmt === '24' ? '12' : '24';
+      savePref('ussc_clock_fmt', clockFmt);
+      document.getElementById('clockToggle').textContent = clockFmt + 'j';
+      renderClock();
+    });
+
+    // ================================================================
+    // HELPER FORMAT & WMO CODE
+    // ================================================================
+    function isValidNum(v) {
+      return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    }
+
+    function formatDuration(sec) {
+      if (!isValidNum(sec)) return '--';
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return h + 'j ' + m + 'm';
+    }
+
+    function wmoInfo(code, isDay) {
+      if (!isValidNum(code)) return { icon: '', text: '--' };
+      const c = Math.round(code);
+      if (c === 0) return { icon: isDay === 0 ? 'MALAM' : 'CERAH', text: 'Cerah' };
+      if (c === 1) return { icon: isDay === 0 ? 'MALAM' : 'CERAH+', text: 'Cerah berawan' };
+      if (c === 2) return { icon: 'AWAN+', text: 'Sebagian berawan' };
+      if (c === 3) return { icon: 'AWAN', text: 'Mendung' };
+      if (c === 45 || c === 48) return { icon: 'KABUT', text: 'Berkabut' };
+      if (c >= 51 && c <= 57) return { icon: 'GERIMIS', text: 'Gerimis' };
+      if (c >= 61 && c <= 65) return { icon: 'HUJAN', text: 'Hujan' };
+      if (c === 66 || c === 67) return { icon: 'BEKU', text: 'Hujan beku' };
+      if (c >= 71 && c <= 77) return { icon: 'SALJU', text: 'Salju' };
+      if (c >= 80 && c <= 82) return { icon: 'HUJAN', text: 'Hujan lokal' };
+      if (c === 85 || c === 86) return { icon: 'SALJU', text: 'Hujan salju' };
+      if (c >= 95) return { icon: 'BADAI', text: 'Badai petir' };
+      return { icon: 'KODE', text: 'Kode ' + c };
+    }
+
+    function formatTimeString(hhmmss) {
+      const parts = hhmmss.split(':');
+      if (parts.length !== 3) return hhmmss;
+      let h = parseInt(parts[0], 10);
+      if (Number.isNaN(h)) return hhmmss;
+      if (clockFmt === '24') return hhmmss;
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return String(h).padStart(2, '0') + ':' + parts[1] + ':' + parts[2] + ' ' + suffix;
+    }
+
+    function renderClock() {
+      if (lastDeviceTime) {
+        document.getElementById('deviceTime').textContent = formatTimeString(lastDeviceTime);
+        document.getElementById('clockSrc').textContent = lastDeviceTimeSynced ? 'NTP ESP32' : 'uptime ESP32';
+      } else {
+        const now = new Date();
+        const hhmmss = now.toTimeString().slice(0, 8);
+        document.getElementById('deviceTime').textContent = formatTimeString(hhmmss);
+        document.getElementById('clockSrc').textContent = 'browser';
+      }
+    }
+
+    function renderTemp() {
+      document.getElementById('wUnit').textContent = '°' + tempUnit;
+      if (!isValidNum(lastTempC)) {
+        document.getElementById('wTemp').textContent = '--';
+        return;
+      }
+      const val = tempUnit === 'F' ? (lastTempC * 9 / 5) + 32 : lastTempC;
+      document.getElementById('wTemp').textContent = val.toFixed(1);
+    }
+
+    function setBadge(id, text, cls) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'badge ' + (cls || '');
+    }
+
+    function setRelay(idx, state) {
+      const active = Boolean(state);
+      document.getElementById('d' + idx).className = 'dot' + (active ? ' active' : '');
+      const st = document.getElementById('s' + idx);
+      st.textContent = active ? 'ON' : 'OFF';
+      st.className = 'state' + (active ? ' active' : '');
+    }
+
+    // ================================================================
+    // GRAFIK CHART.JS
+    // ================================================================
+    const seriesMeta = {
+      voltage_V: { label: 'Tegangan (V)', color: '#c6d99b', bg: 'rgba(198, 217, 155, 0.14)' },
+      current_A: { label: 'Arus (A)',     color: '#b2bdb0', bg: 'rgba(178, 189, 176, 0.10)' },
+      power_W:   { label: 'Daya (W)',     color: '#a7c979', bg: 'rgba(167, 201, 121, 0.12)' }
+    };
+    const chartLabels = [];
+    const seriesData = { voltage_V: [], current_A: [], power_W: [] };
+    let activeMetric = 'voltage_V';
+    let chart = null;
+
+    if (typeof Chart !== 'undefined') {
+      const ctx = document.getElementById('telemetryChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: chartLabels,
+          datasets: [{
+            label: seriesMeta[activeMetric].label,
+            data: seriesData[activeMetric],
+            borderColor: seriesMeta[activeMetric].color,
+            backgroundColor: seriesMeta[activeMetric].bg,
+            borderWidth: 2,
+            pointRadius: 2.5,
+            tension: 0.25,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: { ticks: { color: '#7a8296', maxRotation: 0, autoSkip: true }, grid: { color: 'rgba(238,240,245,0.08)' } },
+            y: { ticks: { color: '#7a8296' }, grid: { color: 'rgba(238,240,245,0.08)' } }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeMetric = btn.dataset.metric;
+        document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (!chart) return;
+        const m = seriesMeta[activeMetric];
+        chart.data.datasets[0].label = m.label;
+        chart.data.datasets[0].borderColor = m.color;
+        chart.data.datasets[0].backgroundColor = m.bg;
+        chart.data.datasets[0].data = seriesData[activeMetric];
+        chart.update('none');
+      });
+    });
+
+    document.getElementById('unitToggle').textContent = '°' + tempUnit;
+    document.getElementById('clockToggle').textContent = clockFmt + 'j';
+    applyTheme();
+    renderClock();
+    setInterval(renderClock, 1000);
+
+    // ================================================================
+    // UPDATE UI DARI PAYLOAD MQTT
+    // ================================================================
+    function updateUI(d) {
+      if (typeof d.time === 'string' && d.time.length >= 8) {
+        lastDeviceTime = d.time;
+        lastDeviceTimeSynced = Boolean(d.time_synced);
+        renderClock();
+      }
+
+      // PLTS & PJU
+      const hasV = typeof d.voltage_V === 'number' && Number.isFinite(d.voltage_V);
+      const hasI = typeof d.current_A === 'number' && Number.isFinite(d.current_A);
+      const hasP = typeof d.power_W === 'number' && Number.isFinite(d.power_W);
+      const soc = isValidNum(d.soc_pct) ? Math.min(100, d.soc_pct) : null;
+      const pwm = isValidNum(d.pwm_pct) ? Math.min(100, d.pwm_pct) : null;
+
+      document.getElementById('v').textContent = hasV ? d.voltage_V.toFixed(2) : '--';
+      document.getElementById('i').textContent = hasI ? d.current_A.toFixed(2) : '--';
+      document.getElementById('p').textContent = hasP ? d.power_W.toFixed(2) : '--';
+      document.getElementById('soc').textContent = soc !== null ? soc.toFixed(1) : '--';
+
+      const socBar = document.getElementById('socBar');
+      socBar.style.width = (soc !== null ? soc : 0) + '%';
+      socBar.style.background = soc !== null && soc >= 50 ? 'var(--ok)' : (soc !== null && soc >= 20 ? 'var(--warn)' : 'var(--err)');
+
+      document.getElementById('pjuMode').textContent = d.pju_mode || '--';
+      document.getElementById('pwm').textContent = pwm !== null ? Math.round(pwm) + '%' : '--';
+      document.getElementById('pwmBar').style.width = (pwm !== null ? pwm : 0) + '%';
+
+      setRelay(1, d.ch1_pju100);
+      setRelay(2, d.ch2_pjudim);
+      setRelay(3, d.ch3_charger);
+      setRelay(4, d.ch4_inverter);
+
+      setBadge('sensorBadge', d.sensor_ok ? 'INA226: Online' : 'INA226: Error', d.sensor_ok ? 'on' : 'err');
+
+      // Cuaca & Solar (pengecekan ketat >= 0 agar 0 tidak dianggap kosong)
+      setBadge('weatherBadge', d.ok ? 'Cuaca: Aktif' : 'Cuaca: Menunggu / Gagal', d.ok ? 'on' : 'warn');
+      lastTempC = isValidNum(d.temp) ? d.temp : -1;
+      renderTemp();
+
+      const info = wmoInfo(d.code, d.day);
+      document.getElementById('wIcon').textContent = info.icon;
+      document.getElementById('wDesc').textContent = info.text;
+      document.getElementById('wDay').textContent = isValidNum(d.day) ? (d.day === 1 ? 'Siang' : 'Malam') : '--';
+      document.getElementById('wHum').textContent = isValidNum(d.hum) ? Math.round(d.hum) : '--';
+      document.getElementById('wWind').textContent = isValidNum(d.wind) ? d.wind.toFixed(1) : '--';
+      document.getElementById('wUv').textContent = isValidNum(d.uv) ? d.uv.toFixed(1) : '--';
+      document.getElementById('wUvMax').textContent = isValidNum(d.uvMax) ? d.uvMax.toFixed(1) : '--';
+
+      if (isValidNum(d.cloud)) {
+        const bright = Math.max(0, Math.min(100, 100 - d.cloud));
+        document.getElementById('wBright').textContent = Math.round(bright);
+        document.getElementById('wCloud').textContent = Math.round(d.cloud);
+      } else {
+        document.getElementById('wBright').textContent = '--';
+        document.getElementById('wCloud').textContent = '--';
+      }
+
+      document.getElementById('wSun').textContent = formatDuration(d.sunSec);
+      document.getElementById('wDayLen').textContent = formatDuration(d.daySec);
+      if (isValidNum(d.sunSec) && isValidNum(d.daySec) && d.daySec > 0) {
+        const pct = Math.max(0, Math.min(100, (d.sunSec / d.daySec) * 100));
+        document.getElementById('wSunBar').style.width = pct + '%';
+      } else {
+        document.getElementById('wSunBar').style.width = '0%';
+      }
+
+      if (isValidNum(d.rad)) {
+        document.getElementById('wRad').textContent = d.rad.toFixed(1);
+        document.getElementById('wLux').textContent = Math.round(d.rad * 120).toLocaleString('id-ID');
+      } else {
+        document.getElementById('wRad').textContent = '--';
+        document.getElementById('wLux').textContent = '--';
+      }
+
+      const timeStr = new Date().toLocaleTimeString('id-ID', { hour12: false });
+      document.getElementById('lastUpdate').textContent = timeStr + ' WIB';
+
+      if (hasV && hasI && hasP) {
+        chartLabels.push(timeStr);
+        seriesData.voltage_V.push(d.voltage_V);
+        seriesData.current_A.push(d.current_A);
+        seriesData.power_W.push(d.power_W);
+        if (chartLabels.length > CONFIG.maxPoints) {
+          chartLabels.shift();
+          seriesData.voltage_V.shift();
+          seriesData.current_A.shift();
+          seriesData.power_W.shift();
+        }
+        if (chart) chart.update('none');
+      }
+    }
+
+    // ================================================================
+    // KONEKSI MQTT OVER WSS
+    // ================================================================
+    let lastMsgMs = 0;
+    let deviceStatusKnown = false;
+    const decoder = new TextDecoder();
+
+    if (typeof mqtt === 'undefined') {
+      setBadge('mqttBadge', 'Library MQTT gagal dimuat', 'err');
+    } else {
+      const options = {
+        clientId: 'web-ussc-' + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 4000
+      };
+      if (CONFIG.username) options.username = CONFIG.username;
+      if (CONFIG.password) options.password = CONFIG.password;
+
+      const client = mqtt.connect(CONFIG.brokerUrl, options);
+
+      client.on('connect', () => {
+        setBadge('mqttBadge', 'Broker terhubung • menunggu status perangkat...', 'warn');
+        client.subscribe([CONFIG.topicStatus, CONFIG.topicState], (err) => {
+          if (err) setBadge('mqttBadge', 'Subscribe MQTT gagal', 'err');
+        });
+      });
+
+      client.on('reconnect', () => {
+        setBadge('mqttBadge', 'Menyambung ulang ke broker...', 'warn');
+      });
+
+      client.on('offline', () => {
+        setBadge('mqttBadge', 'Broker offline', 'err');
+      });
+
+      client.on('error', () => {
+        setBadge('mqttBadge', 'Error koneksi broker', 'err');
+      });
+
+      client.on('message', (topic, payload) => {
+        const text = decoder.decode(payload).trim();
+
+        if (topic === CONFIG.topicStatus) {
+          deviceStatusKnown = true;
+          if (text === 'online') {
+            setBadge('mqttBadge', 'Perangkat: Online', 'on');
+          } else {
+            setBadge('mqttBadge', 'Perangkat: Offline', 'err');
+          }
+          return;
+        }
+
+        if (topic === CONFIG.topicState) {
+          try {
+            const data = JSON.parse(text);
+            if (typeof data !== 'object' || data === null) return;
+            lastMsgMs = Date.now();
+            if (!deviceStatusKnown) setBadge('mqttBadge', 'Data diterima', 'on');
+            updateUI(data);
+          } catch (err) {
+            console.warn('JSON tidak valid:', err);
+          }
+        }
+      });
+
+      setInterval(() => {
+        if (lastMsgMs > 0 && Date.now() - lastMsgMs > CONFIG.staleMs) {
+          setBadge('sensorBadge', 'ESP32: Tidak ada data baru', 'warn');
+        }
+      }, 3000);
+    }
+
+    // ================= INTERAKSI TAMBAHAN =================
+    // Tema terang/gelap
+    function applyTheme() {
+      const t = loadPref('ussc_theme', 'light');
+      document.documentElement.setAttribute('data-theme', t);
+      document.getElementById('themeToggle').textContent = t === 'dark' ? 'Terang' : 'Gelap';
+      if (chart) {
+        const cs = getComputedStyle(document.documentElement);
+        const tick = cs.getPropertyValue('--muted').trim(), grid = cs.getPropertyValue('--border').trim();
+        ['x', 'y'].forEach(a => { chart.options.scales[a].ticks.color = tick; chart.options.scales[a].grid.color = grid; });
+        chart.update('none');
+      }
+    }
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      savePref('ussc_theme', loadPref('ussc_theme', 'light') === 'dark' ? 'light' : 'dark');
+      applyTheme();
+    });
+
+    // Kedip halus saat angka berubah
+    const tickObs = new MutationObserver(ms => ms.forEach(m => {
+      const el = m.target.nodeType === 3 ? m.target.parentElement : m.target;
+      if (!el || !el.id || el.id === 'deviceTime') return;
+      el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+    }));
+    ['v','i','p','soc','pwm','wTemp','wUv','wHum','wWind','wBright','wRad'].forEach(id =>
+      tickObs.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true }));
+
+    // Statistik grafik + warna seri
+    Object.assign(seriesMeta.voltage_V, { color: '#4d8a2e', bg: 'rgba(77,138,46,.16)' });
+    Object.assign(seriesMeta.current_A, { color: '#c27d1a', bg: 'rgba(194,125,26,.16)' });
+    Object.assign(seriesMeta.power_W,   { color: '#2f86a8', bg: 'rgba(47,134,168,.16)' });
+    if (chart) { chart.options.interaction = { mode: 'index', intersect: false }; chart.options.plugins.tooltip = { displayColors: false }; }
+    const unitOf = { voltage_V: 'V', current_A: 'A', power_W: 'W' };
+    function renderStats() {
+      const a = seriesData[activeMetric], box = document.getElementById('chartStats'), u = unitOf[activeMetric];
+      if (!a.length) { box.textContent = 'Belum ada data. Grafik terisi saat perangkat mengirim data.'; return; }
+      const f = x => x.toFixed(2) + ' ' + u;
+      box.innerHTML = '<span>Terendah<strong>' + f(Math.min(...a)) + '</strong></span><span>Rata-rata<strong>' +
+        f(a.reduce((s, x) => s + x, 0) / a.length) + '</strong></span><span>Tertinggi<strong>' + f(Math.max(...a)) + '</strong></span>';
+    }
+    document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', renderStats));
+    renderStats();
+
+    // Diagram aliran energi
+    function updateFlow(d) {
+      const P = isValidNum(Math.abs(d.power_W)) ? Math.abs(d.power_W) : 0;
+      const soc = isValidNum(d.soc_pct) ? Math.min(100, d.soc_pct) : null;
+      const charging = (d.current_A >= 0) === POS_IS_CHARGING, anyLoad = [d.ch1_pju100, d.ch2_pjudim, d.ch3_charger, d.ch4_inverter].some(Boolean);
+      const spd = Math.max(0.35, 1.6 - P / 150) + 's';
+      const fin = document.getElementById('fIn'), fout = document.getElementById('fOut');
+      fin.classList.toggle('on', P > 0.5 && charging); fout.classList.toggle('on', anyLoad);
+      fin.style.animationDuration = fout.style.animationDuration = spd;
+      if (soc !== null) {
+        const bat = document.getElementById('fBat'), h = 110 * soc / 100;
+        bat.setAttribute('height', h); bat.setAttribute('y', 165 - h);
+        bat.style.fill = soc >= 50 ? 'var(--ok)' : soc >= 20 ? 'var(--warn)' : 'var(--err)';
+        document.getElementById('fSoc').textContent = Math.round(soc) + '%';
+      }
+      document.getElementById('fPow').textContent = P.toFixed(1) + ' W';
+      [d.ch1_pju100, d.ch2_pjudim, d.ch3_charger, d.ch4_inverter].forEach((s, i) =>
+        document.getElementById('ld' + (i + 1)).classList.toggle('lit', Boolean(s)));
+      document.getElementById('fCap').textContent = P < 0.5 ? 'Sistem hampir tidak ada aliran daya' :
+        charging ? 'Baterai terisi' + (anyLoad ? ' sambil melayani beban' : '') : 'Baterai melayani beban';
+      const sky = d.ok && d.day === 0 ? 'night' : (d.ok && d.code >= 51 && d.code < 100 ? 'rain' : 'day');
+      document.getElementById('hero').dataset.sky = sky;
+    }
+    // Kapasitas baterai: 45 Ah, maksimum 540 Wh
+    const BAT = { ah: 45, wh: 540 };
+    function updateBat(d) {
+      const el = document.getElementById('batInfo');
+      if (!isValidNum(d.soc_pct)) return;
+      const rem = BAT.ah * Math.min(100, d.soc_pct) / 100;
+      let t = '';
+      if (typeof d.current_A === 'number' && Math.abs(d.current_A) > 0.05) {
+        const hrs = ((d.current_A > 0) === POS_IS_CHARGING ? BAT.ah - rem : rem) / Math.abs(d.current_A);
+        t = ((d.current_A > 0) === POS_IS_CHARGING ? ' \u2022 penuh \u00b1 ' : ' \u2022 habis \u00b1 ') + formatDuration(hrs * 3600);
+      }
+      el.innerHTML = '<strong>' + rem.toFixed(1) + ' Ah</strong> / ' + BAT.ah + ' Ah \u2022 ' + Math.round(rem * BAT.wh / BAT.ah) + ' Wh' + t;
+    }
+    // Matahari & panel mengikuti data cuaca: radiasi (rad), awan (cloud), siang/malam (day)
+    // Panel surya. Potensi = radiasi/1000 x 200 W x faktor rugi (suhu, kabel, kotor) ~0,8
+    const PV = { wp: 200, pr: 0.8 };
+    function updateSolar(d) {
+      if (!isValidNum(d.rad)) return;
+      const k = Math.min(1, d.rad / 1000), night = d.day === 0;
+      const sun = document.getElementById('fSun');
+      sun.setAttribute('r', 9 + 9 * k);
+      sun.setAttribute('fill-opacity', night ? .15 : .3 + .7 * k);
+      document.getElementById('fCloud').style.opacity = isValidNum(d.cloud) && d.cloud > 15 ? .35 + .65 * Math.min(100, d.cloud) / 100 : 0;
+      document.getElementById('fPanel').style.fill = 'color-mix(in srgb, var(--sun) ' + Math.round(k * 45) + '%, var(--hero-bg))';
+      document.getElementById('fRad').textContent = Math.round(d.rad) + ' W/m\u00b2 tersedia';
+      document.getElementById('fPot').textContent = 'potensi \u00b1' + Math.round(d.rad / 1000 * PV.wp * PV.pr) + ' W';
+    }
+
+    // ================= ENERGI 24 JAM =================
+    // Arah arus: true = arus positif berarti baterai terisi. Balik ke false jika INA226 terpasang sebaliknya.
+    const POS_IS_CHARGING = false; // samakan dengan CURRENT_POSITIVE_IS_CHARGING di main.cpp
+    const EN_KEY = 'ussc_energy_v1', HOUR = 3600000;
+    let buckets = [], lastEnT = 0, devEn = null;
+    try { buckets = JSON.parse(loadPref(EN_KEY, '[]')); if (!Array.isArray(buckets)) buckets = []; } catch { buckets = []; }
+    const fmtWh = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kWh' : Math.round(w) + ' Wh';
+    function addEnergy(d) {
+      if (demoTimer) { lastEnT = 0; return; }
+      if (Array.isArray(d.eh_in) && Array.isArray(d.eh_out)) { devEn = d; renderEnergy(); return; }
+      if (!isValidNum(Math.abs(d.power_W)) || typeof d.current_A !== 'number') return;
+      const now = Date.now();
+      if (lastEnT) {
+        const dt = (now - lastEnT) / 1000;
+        if (dt > 0 && dt <= 180) {
+          const hr = Math.floor(now / HOUR) * HOUR;
+          let b = buckets.find(x => x.t === hr);
+          if (!b) buckets.push(b = { t: hr, i: 0, o: 0, s: 0 });
+          b[((d.current_A >= 0) === POS_IS_CHARGING) ? 'i' : 'o'] += Math.abs(d.power_W) * dt / 3600;
+          b.s += dt;
+        }
+      }
+      lastEnT = now;
+      buckets = buckets.filter(x => x.t > now - 25 * HOUR);
+      savePref(EN_KEY, JSON.stringify(buckets));
+      renderEnergy();
+    }
+    function renderDevEnergy() {
+      const d = devEn, n = d.eh_in.length, curH = new Date().getHours(), max = Math.max(1, ...d.eh_in, ...d.eh_out);
+      document.getElementById('enIn').textContent = fmtWh(d.e_in);
+      document.getElementById('enOut').textContent = fmtWh(d.e_out);
+      document.getElementById('enNet').textContent = (d.e_in >= d.e_out ? '+' : '\u2212') + fmtWh(Math.abs(d.e_in - d.e_out));
+      let html = '';
+      for (let k = 0; k < n; k++) {
+        const lbl = String(((curH - (n - 1 - k)) % 24 + 24) % 24).padStart(2, '0') + ':00';
+        html += '<div class="eb" title="' + lbl + ' \u2022 masuk ' + fmtWh(d.eh_in[k]) + ', keluar ' + fmtWh(d.eh_out[k]) +
+          '"><div class="u"><span style="height:' + (d.eh_in[k] / max * 100) + '%"></span></div><div class="dn"><span style="height:' + (d.eh_out[k] / max * 100) + '%"></span></div></div>';
+      }
+      document.getElementById('enBars').innerHTML = html;
+      document.getElementById('enNote').textContent = d.e_cov > 0 ?
+        'Dihitung dan disimpan oleh ESP32. Tercatat ' + d.e_cov.toFixed(1) + ' jam dari 24 jam. Hijau: masuk, kuning: keluar.' :
+        'Menunggu ESP32 sinkron waktu (NTP) agar energi mulai terhitung.';
+    }
+    function renderEnergy() {
+      if (devEn) { renderDevEnergy(); return; }
+      const now = Date.now(), cur = Math.floor(now / HOUR) * HOUR, from = now - 24 * HOUR;
+      const win = buckets.filter(x => x.t + HOUR > from);
+      const tin = win.reduce((a, b) => a + b.i, 0), tout = win.reduce((a, b) => a + b.o, 0);
+      const secs = win.reduce((a, b) => a + b.s, 0);
+      document.getElementById('enIn').textContent = secs ? fmtWh(tin) : '--';
+      document.getElementById('enOut').textContent = secs ? fmtWh(tout) : '--';
+      document.getElementById('enNet').textContent = secs ? (tin >= tout ? '+' : '\u2212') + fmtWh(Math.abs(tin - tout)) : '--';
+      const max = Math.max(1, ...win.map(b => Math.max(b.i, b.o)));
+      let html = '';
+      for (let h = cur - 23 * HOUR; h <= cur; h += HOUR) {
+        const b = buckets.find(x => x.t === h) || { i: 0, o: 0 };
+        const lbl = new Date(h).getHours().toString().padStart(2, '0') + ':00';
+        html += '<div class="eb" title="' + lbl + ' \u2022 masuk ' + fmtWh(b.i) + ', keluar ' + fmtWh(b.o) + '"><div class="u"><span style="height:' +
+          (b.i / max * 100) + '%"></span></div><div class="dn"><span style="height:' + (b.o / max * 100) + '%"></span></div></div>';
+      }
+      document.getElementById('enBars').innerHTML = html;
+      document.getElementById('enNote').textContent = secs ?
+        'Tercatat ' + (secs / 3600).toFixed(1) + ' jam dari 24 jam. Hanya terhitung saat halaman ini terbuka dan menerima data. Hijau: masuk, kuning: keluar.' :
+        'Belum ada data. Biarkan halaman ini terbuka agar energi terhitung.';
+    }
+    renderEnergy(); setInterval(renderEnergy, 60000);
+    const _updateUI = updateUI;
+    updateUI = function (d) { _updateUI(d); updateFlow(d); updateBat(d); updateSolar(d); addEnergy(d); renderStats(); };
+
+    // Mode demo: data simulasi untuk mencoba tampilan tanpa perangkat
+    let demoTimer = null, demoT = 0;
+    document.getElementById('demoToggle').addEventListener('click', e => {
+      const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+      e.currentTarget.setAttribute('aria-pressed', on);
+      clearInterval(demoTimer); demoTimer = null;
+      if (!on) return;
+      const step = () => {
+        demoT += 0.25;
+        const sun = Math.max(0, Math.sin(demoT / 3)), load = 20 + 25 * (1 - sun);
+        const cur = (sun * 14 - load / 13) * (POS_IS_CHARGING ? 1 : -1), v = 13 + sun * .6 + Math.sin(demoT) * .05;
+        updateUI({ voltage_V: v, current_A: cur, power_W: cur * v, soc_pct: 55 + sun * 30, pwm_pct: sun > .3 ? 0 : 60,
+          pju_mode: sun > .3 ? 'Siang: PJU mati' : 'Malam: dimming 60%', ch1_pju100: 0, ch2_pjudim: sun <= .3, ch3_charger: 1, ch4_inverter: sun > .6,
+          sensor_ok: 1, ok: 1, temp: 30 + sun * 4, code: sun > .3 ? 1 : 3, day: sun > .1 ? 1 : 0, hum: 70 - sun * 15, wind: 8 + sun * 3,
+          uv: sun * 9, uvMax: 10, cloud: 30 + (1 - sun) * 40, sunSec: 21600, daySec: 43200, rad: sun * 850 });
+      };
+      step(); demoTimer = setInterval(step, 1500);
+    });
+    applyTheme();
+  </script>
+</body>
+</html>
